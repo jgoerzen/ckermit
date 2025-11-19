@@ -4334,7 +4334,10 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
     debug(F100,"netopen INADDRX not defined","",0);
 #endif /* INADDRX */
 
+
 #ifdef HAS_IPV6
+    struct addrinfo hints, *res, *res0;
+    int error;
     if (
 #ifdef INADDR_NONE
         inet_addr(namecopy) == INADDR_NONE
