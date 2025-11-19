@@ -8601,6 +8601,25 @@ kpass(name, p) char *name, *p; {
 
     (VOID) ckstrncpy(instance, krb_get_phost(hostname), sizeof(instance));
 
+#ifdef HAS_IPV6
+    {
+	struct addrinfo hints, *res;
+	int error;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = PF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	error = getaddrinfo(instance, NULL, &hints, &res);
+	if (error)
+	    return(0);
+	if (res->ai_family == AF_INET)
+	    bcopy((char *)&((struct sockaddr_in *)res->ai_addr)->sin_addr,
+		  (char *)&faddr, sizeof(faddr));
+	else
+	    return 0; /* No IPv6 support for this yet */
+	freeaddrinfo(res);
+    }
+#else
     if ((hp = gethostbyname(instance)) == NULL)
       return(0);
 
@@ -8608,6 +8627,7 @@ kpass(name, p) char *name, *p; {
     hp = ck_copyhostent(hp);		/* safe copy that won't change */
 #endif /* HADDRLIST */
     bcopy((char *)hp->h_addr, (char *) &faddr, sizeof(faddr));
+#endif /* HAS_IPV6 */
 
     if (krb_get_pw_in_tkt(name, "", realm, "krbtgt", realm, 1, p) ||
         krb_mk_req(&ticket, "rcmd", instance, realm, 33) ||

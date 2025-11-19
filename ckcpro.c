@@ -1637,7 +1637,7 @@ case 55:
 	    ) {
 	    zstrip(fspec,&fnp);		/* don't send back full path */
 #ifdef UNIX
-/* 
+/*
   fdc, November 2012.  Unix pathnames are getting longer, causing the full
   pathname that remote C-Kermit, when receiving a file, sends back to a local
   Kermit (e.g. K95) to overflow the file transfer display, so the user can't
@@ -1649,7 +1649,7 @@ case 55:
 	    char *p;
 	    int len = 0, ok = 0;
 /*
-  fdc, March 2013: If the file is being received to Kermit's current 
+  fdc, March 2013: If the file is being received to Kermit's current
   directory, don't send the current-directory path.
 */
 	    p = zgtdir();		/* Get current directory */
@@ -2557,7 +2557,7 @@ rcv_firstdata() {
 	    return(-1);
 	} else {			/* otherwise */
 	    errpkt((CHAR *) rf_err);	/* send error packet */
-    	    RESUME;			/* and quit. */
+	    RESUME;			/* and quit. */
 	    return(-1);
 	}
     }
@@ -2981,7 +2981,7 @@ srv_login() {
 			x_logged = 1;
 		      debug(F101,"REMOTE LOGIN 4","",x_logged);
 		  }
-#ifdef CK_LOGIN 
+#ifdef CK_LOGIN
                 else {
 		    x_logged = ckxlogin((CHAR *)f1,(CHAR *)f2,NULL,0);
 		    debug(F101,"REMOTE LOGIN 5","",x_logged);
@@ -3250,7 +3250,7 @@ proto() {
             if (TELOPT_ME(TELOPT_KERMIT) &&
                 TELOPT_SB(TELOPT_KERMIT).kermit.me_start) {
                 tn_siks(KERMIT_STOP);	/* I'm not servering */
-	 	TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
+		TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
 		_me_start = 1;
             }
         } else
@@ -3264,13 +3264,13 @@ proto() {
             if (TELOPT_ME(TELOPT_KERMIT) &&
                 !TELOPT_SB(TELOPT_KERMIT).kermit.me_start) {
                 tn_siks(KERMIT_START);	/* Send Kermit-Server Start */
-	 	TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 1;
+		TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 1;
             }
         } else {			/* Initiating a request */
             if (TELOPT_ME(TELOPT_KERMIT) &&
                 TELOPT_SB(TELOPT_KERMIT).kermit.me_start) {
                 tn_siks(KERMIT_STOP);	/* I'm not servering */
-	 	TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
+		TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
 		_me_start = 1;
             }
             if (TELOPT_U(TELOPT_KERMIT) &&
@@ -3318,7 +3318,7 @@ proto() {
     if (TELOPT_ME(TELOPT_KERMIT) &&
         TELOPT_SB(TELOPT_KERMIT).kermit.me_start && !_me_start) {
         tn_siks(KERMIT_STOP);		/* Server is stopped */
- 	TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
+	TELOPT_SB(TELOPT_KERMIT).kermit.me_start = 0;
     }
 #endif /* IKS_OPTION */
     if (is_tn && tn_b_xfer && !(sstelnet || inserver)) {
@@ -3764,7 +3764,7 @@ _PROTOTYP( int pxyz, (int) );
     quiet = x;
 
     if (server) {			/* Back from packet protocol. */
-    	if (!quiet && !backgrd
+	if (!quiet && !backgrd
 #ifdef IKSD
 	    && !inserver
 #endif /* IKSD */

@@ -13516,6 +13516,32 @@ initconn() {
                 hisctladdr.sin_family = AF_INET;
             } else {
                 debug(F110,"initconn B",host,0);
+                hp = NULL;
+#ifdef HAS_IPV6
+		{
+		    struct addrinfo hints, *res;
+		    int error;
+
+		    memset(&hints, 0, sizeof(hints));
+		    hints.ai_family = PF_UNSPEC;
+		    hints.ai_socktype = SOCK_STREAM;
+		    error = getaddrinfo(host, NULL, &hints, &res);
+		    if (error) {
+			fprintf(stderr, "ftp: %s: %s\n", host, gai_strerror(error));
+			return 0;
+		    }
+		    hisctladdr.sin_family = res->ai_family;
+		    if (res->ai_family == AF_INET)
+			memcpy((char *)&hisctladdr.sin_addr,
+			       &((struct sockaddr_in *)res->ai_addr)->sin_addr,
+			       sizeof(hisctladdr.sin_addr));
+		    else if (res->ai_family == AF_INET6)
+			memcpy((char *)&((struct sockaddr_in6 *)&hisctladdr)->sin6_addr,
+			       &((struct sockaddr_in6 *)res->ai_addr)->sin6_addr,
+			       sizeof(struct in6_addr));
+		    freeaddrinfo(res);
+		}
+#else
                 hp = gethostbyname(host);
 #ifdef HADDRLIST
                 hp = ck_copyhostent(hp); /* make safe copy that won't change */
@@ -13536,6 +13562,7 @@ initconn() {
                 memcpy((char *)&hisctladdr.sin_addr, hp->h_addr,
                        sizeof(hisctladdr.sin_addr));
 #endif /* HADDRLIST */
+#endif /* HAS_IPV6 */
             }
             data = socket(hisctladdr.sin_family, SOCK_STREAM, 0);
             debug(F101,"initconn socket","",data);
@@ -15144,6 +15171,32 @@ ftp_hookup(host, port, tls) char * host; int port; int tls;
         ckstrncpy(hostnamebuf, hostname, MAXHOSTNAMELEN);
     } else {
         debug(F110,"ftp hookup B",hostname,0);
+        hp = NULL;
+#ifdef HAS_IPV6
+		{
+		    struct addrinfo hints, *res;
+		    int error;
+
+		    memset(&hints, 0, sizeof(hints));
+		    hints.ai_family = PF_UNSPEC;
+		    hints.ai_socktype = SOCK_STREAM;
+		    error = getaddrinfo(hostname, NULL, &hints, &res);
+		    if (error) {
+			fprintf(stderr, "ftp: %s: %s\n", hostname, gai_strerror(error));
+			return((char *) 0);
+		    }
+		    hisctladdr.sin_family = res->ai_family;
+		    if (res->ai_family == AF_INET)
+			memcpy((char *)&hisctladdr.sin_addr,
+			       &((struct sockaddr_in *)res->ai_addr)->sin_addr,
+			       sizeof(hisctladdr.sin_addr));
+		    else if (res->ai_family == AF_INET6)
+			memcpy((char *)&((struct sockaddr_in6 *)&hisctladdr)->sin6_addr,
+			       &((struct sockaddr_in6 *)res->ai_addr)->sin6_addr,
+			       sizeof(struct in6_addr));
+		    freeaddrinfo(res);
+		}
+#else
         hp = gethostbyname(hostname);
 #ifdef HADDRLIST
         hp = ck_copyhostent(hp);        /* make safe copy that won't change */
@@ -15164,6 +15217,7 @@ ftp_hookup(host, port, tls) char * host; int port; int tls;
         memcpy((char *)&hisctladdr.sin_addr, hp->h_addr,
                sizeof(hisctladdr.sin_addr));
 #endif /* HADDRLIST */
+#endif /* HAS_IPV6 */
         ckstrncpy(hostnamebuf, hp->h_name, MAXHOSTNAMELEN);
     }
     debug(F110,"ftp hookup C",hostnamebuf,0);

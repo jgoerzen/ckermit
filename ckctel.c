@@ -1553,12 +1553,27 @@ fwdx_send_xauth_to_xserver(channel, data, len)
                                               disp_no, 0, NULL);
             }
             else if (family == FamilyInternet) {
-                /* call with address = 4 bytes numeric ip addr (MSB) */
+#ifdef HAS_IPV6
+		struct addrinfo hints, *res;
+		int error;
+
+		memset(&hints, 0, sizeof(hints));
+		hints.ai_family = PF_UNSPEC;
+		hints.ai_socktype = SOCK_STREAM;
+		error = getaddrinfo(host, NULL, &hints, &res);
+		if (!error) {
+		    real_xauth = XauGetAuthByAddr(res->ai_family, res->ai_addrlen,
+						  (char *)res->ai_addr,
+						  strlen(disp_no), disp_no, 0, NULL);
+		    freeaddrinfo(res);
+		}
+#else
                 struct hostent *hi;
                 if ((hi = gethostbyname(host)))
                     real_xauth = XauGetAuthByAddr(family, 4,
                                                   hi->h_addr, strlen(disp_no),
                                                   disp_no, 0, NULL);
+#endif /* HAS_IPV6 */
             }
         }
         if (host) free(host);

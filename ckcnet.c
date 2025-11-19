@@ -3185,6 +3185,33 @@ ckname2addr( char * name )
 ckname2addr(name) char * name;
 #endif /* CK_ANSIC */
 {
+#if defined(HAS_IPV6)
+    struct addrinfo hints, *res;
+    static char addrstr[INET6_ADDRSTRLEN];
+    int error;
+
+    if (name == NULL || *name == '\0')
+        return("");
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = PF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    error = getaddrinfo(name, NULL, &hints, &res);
+    if (error) {
+	return("");
+    }
+    if (res->ai_family == AF_INET) {
+	inet_ntop(AF_INET, &(((struct sockaddr_in *)res->ai_addr)->sin_addr),
+		  addrstr, sizeof(addrstr));
+    } else if (res->ai_family == AF_INET6) {
+	inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)res->ai_addr)->sin6_addr),
+		  addrstr, sizeof(addrstr));
+    } else {
+	addrstr[0] = '\0';
+    }
+    freeaddrinfo(res);
+    return(addrstr);
+#else
 #ifdef HPUX5
     return("");
 #else
@@ -3200,6 +3227,7 @@ ckname2addr(name) char * name;
     }
     return("");
 #endif /* HPUX5 */
+#endif /* HAS_IPV6 */
 }
 
 char *
@@ -3209,6 +3237,34 @@ ckaddr2name( char * addr )
 ckaddr2name(addr) char * addr;
 #endif /* CK_ANSIC */
 {
+#if defined(HAS_IPV6)
+    struct addrinfo hints, *res;
+    static char namebuf[NI_MAXHOST];
+    struct sockaddr_in sa;
+    struct sockaddr_in6 sa6;
+    int error;
+
+    if (addr == NULL || *addr == '\0')
+        return("");
+
+    if (inet_pton(AF_INET, addr, &sa.sin_addr) == 1) {
+	sa.sin_family = AF_INET;
+	error = getnameinfo((struct sockaddr *)&sa, sizeof(sa), namebuf, sizeof(namebuf),
+			    NULL, 0, 0);
+	if (error)
+	    return("");
+	return(namebuf);
+    }
+    if (inet_pton(AF_INET6, addr, &sa6.sin6_addr) == 1) {
+	sa6.sin6_family = AF_INET6;
+	error = getnameinfo((struct sockaddr *)&sa6, sizeof(sa6), namebuf, sizeof(namebuf),
+			    NULL, 0, 0);
+	if (error)
+	    return("");
+	return(namebuf);
+    }
+    return("");
+#else
 #ifdef HPUX5
     return("");
 #else
@@ -3226,6 +3282,7 @@ ckaddr2name(addr) char * addr;
     }
     return("");
 #endif /* HPUX5 */
+#endif /* HAS_IPV6 */
 }
 #endif /* TCPSOCKET */
 
@@ -3233,7 +3290,36 @@ unsigned long peerxipaddr = 0L;
 
 char *
 ckgetpeer() {
-#ifdef TCPSOCKET
+#if defined(TCPSOCKET) && defined(HAS_IPV6)
+    static char namebuf[NI_MAXHOST];
+    struct sockaddr_storage ss;
+    socklen_t sslen;
+
+    sslen = sizeof(ss);
+    if (getpeername(ttyfd, (struct sockaddr *)&ss, &sslen) < 0) {
+        debug(F111,"ckgetpeer failure",ckitoa(ttyfd),errno);
+        return(NULL);
+    }
+    if (getnameinfo((struct sockaddr *)&ss, sslen, namebuf, sizeof(namebuf),
+		    NULL, 0, 0) != 0) {
+	/* If getnameinfo fails, format the address manually */
+	if (ss.ss_family == AF_INET) {
+	    inet_ntop(AF_INET, &(((struct sockaddr_in *)&ss)->sin_addr),
+		      namebuf, sizeof(namebuf));
+	} else if (ss.ss_family == AF_INET6) {
+	    inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)&ss)->sin6_addr),
+		      namebuf, sizeof(namebuf));
+	} else {
+	    ckstrncpy(namebuf, "(unknown address family)", sizeof(namebuf));
+	}
+    }
+    if (ss.ss_family == AF_INET)
+	peerxipaddr = ntohl(((struct sockaddr_in *)&ss)->sin_addr.s_addr);
+    else
+	peerxipaddr = 0; /* Not supported for IPv6 yet */
+    debug(F111,"ckgetpeer",namebuf,peerxipaddr);
+    return(namebuf);
+#elif defined(TCPSOCKET)
     static char namebuf[256];
     static struct hostent *host;
     static struct sockaddr_in saddr;
@@ -4248,6 +4334,61 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
     debug(F100,"netopen INADDRX not defined","",0);
 #endif /* INADDRX */
 
+#ifdef HAS_IPV6
+    if (
+#ifdef INADDR_NONE
+        inet_addr(namecopy) == INADDR_NONE
+#else
+        inet_addr(namecopy) == -1
+#endif /* INADDR_NONE */
+        ) {
+        if (!quiet) {
+            printf(" DNS Lookup... ");
+            fflush(stdout);
+        }
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = PF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	error = getaddrinfo(namecopy, p, &hints, &res0);
+	if (error) {
+            fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(error));
+            return -1;
+	}
+	if (!quiet) {
+	    printf(" Trying...");
+	    fflush(stdout);
+	}
+	for (res = res0; res; res = res->ai_next) {
+	    if (res->ai_family != AF_INET && res->ai_family != AF_INET6)
+		continue;
+	    if ((ttyfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol)) < 0) {
+		perror("socket");
+		continue;
+	    }
+	    if (connect(ttyfd, res->ai_addr, res->ai_addrlen) < 0) {
+		perror("connect");
+		close(ttyfd);
+		ttyfd = -1;
+		continue;
+	    }
+	    break;
+	}
+	if (ttyfd < 0) {
+	    fprintf(stderr, "failed to connect to %s\n", namecopy);
+	    return -1;
+	}
+	isconnect = 1;
+
+	/* Save the address for getpeername() */
+	bcopy((char *)res->ai_addr, (char *)&r_addr, res->ai_addrlen);
+
+	freeaddrinfo(res0);
+
+    } else {
+        /* This is the case where the user entered a numeric IP address */
+        /* This path is IPv4 only for now */
+#endif /* HAS_IPV6 */
+
 #ifndef NOMHHOST
 #ifdef INADDRX
     iax = inet_addr(namecopy);
@@ -4395,7 +4536,14 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
     /* Get a file descriptor for the connection. */
 
     r_addr.sin_port = service->s_port;
+#ifdef HAS_IPV6
+    if (r_addr.sin_family == AF_INET)
+        inet_ntop(AF_INET, &r_addr.sin_addr, ipaddr, 20);
+    else if (r_addr.sin_family == AF_INET6)
+        inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&r_addr)->sin6_addr, ipaddr, 20);
+#else
     ckstrncpy(ipaddr,(char *)inet_ntoa(r_addr.sin_addr),20);
+#endif /* HAS_IPV6 */
     debug(F110,"netopen trying",ipaddr,0);
     if (!quiet && *ipaddr) {
         printf(" Trying %s... ", ipaddr);
@@ -4655,7 +4803,14 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
                         (caddr_t)&r_addr.sin_addr,
                         host->h_length);
 
+#ifdef HAS_IPV6
+                  if (r_addr.sin_family == AF_INET)
+                      inet_ntop(AF_INET, &r_addr.sin_addr, ipaddr, 20);
+                  else if (r_addr.sin_family == AF_INET6)
+                      inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&r_addr)->sin6_addr, ipaddr, 20);
+#else
                   ckstrncpy(ipaddr,(char *)inet_ntoa(r_addr.sin_addr),20);
+#endif /* HAS_IPV6 */
                   debug(F110,"netopen h_addr_list",ipaddr,0);
                   if (!quiet && *ipaddr) {
                       printf(" Trying %s... ", ipaddr);
@@ -4712,6 +4867,10 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
 #endif /* NT */
         isconnect = 1;
     } while (!isconnect);
+
+#ifdef HAS_IPV6
+    }
+#endif /* HAS_IPV6 */
 
 #ifdef NON_BLOCK_IO
     on = 1;
@@ -4957,7 +5116,18 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
     bzero((char *)&l_addr, l_slen);
 #ifndef EXCELAN
     if (!getsockname(ttyfd, (struct sockaddr *)&l_addr, &l_slen)) {
+#ifdef HAS_IPV6
+        char s[INET6_ADDRSTRLEN];
+        if (l_addr.sin_family == AF_INET) {
+            inet_ntop(AF_INET, &l_addr.sin_addr, s, INET6_ADDRSTRLEN);
+        } else if (l_addr.sin_family == AF_INET6) {
+            inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&l_addr)->sin6_addr, s, INET6_ADDRSTRLEN);
+        } else {
+            s[0] = '\0';
+        }
+#else
         char * s = (char *)inet_ntoa(l_addr.sin_addr);
+#endif /* HAS_IPV6 */
         ckstrncpy(myipaddr, s, 20);
         debug(F110,"getsockname",myipaddr,0);
     }
@@ -5008,9 +5178,25 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
             printf(" Reverse DNS Lookup... ");
             fflush(stdout);
         }
-        if ((host = gethostbyaddr((char *)&r_addr.sin_addr,4,PF_INET))) {
+#ifdef HAS_IPV6
+	{
+	    char hbuf[NI_MAXHOST];
+	    if (getnameinfo((struct sockaddr *)&r_addr, sizeof(r_addr), hbuf, sizeof(hbuf), NULL, 0, 0) == 0) {
+		host = gethostbyname(hbuf);
+		if (host)
+		    host = ck_copyhostent(host);
+	    } else {
+		host = NULL;
+	    }
+	}
+#else
+        if ((host = gethostbyaddr((char *)&r_addr.sin_addr,4,PF_INET)))
+#endif /* HAS_IPV6 */
+	{
             char * s;
+#ifndef HAS_IPV6
             host = ck_copyhostent(host);
+#endif /* HAS_IPV6 */
             debug(F100,"netopen gethostbyname != NULL","",0);
             if (!quiet) {
                 printf("(OK)\n");
@@ -5028,7 +5214,19 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
             /* Ditto in HP-UX 5.x, but not 8.x or 9.x... */
             if (!*s) {                  /* No name so substitute the address */
                 debug(F100,"netopen host->h_name is empty","",0);
+#ifdef HAS_IPV6
+                char addrstr[INET6_ADDRSTRLEN];
+                if (r_addr.sin_family == AF_INET) {
+                    inet_ntop(AF_INET, &r_addr.sin_addr, addrstr, INET6_ADDRSTRLEN);
+                } else if (r_addr.sin_family == AF_INET6) {
+                    inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&r_addr)->sin6_addr, addrstr, INET6_ADDRSTRLEN);
+                } else {
+                    addrstr[0] = '\0';
+                }
+                s = addrstr;
+#else
                 s = inet_ntoa(r_addr.sin_addr); /* Convert address to string */
+#endif /* HAS_IPV6 */
                 if (!s)                 /* Trust No 1 */
                   s = "";
                 if (*s) {               /* If it worked, use this string */
@@ -5069,7 +5267,14 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
     if (!quiet) fflush(stdout);
 
     /* This should already have been done but just in case */
+#ifdef HAS_IPV6
+    if (r_addr.sin_family == AF_INET)
+        inet_ntop(AF_INET, &r_addr.sin_addr, ipaddr, 20);
+    else if (r_addr.sin_family == AF_INET6)
+        inet_ntop(AF_INET6, &((struct sockaddr_in6 *)&r_addr)->sin6_addr, ipaddr, 20);
+#else
     ckstrncpy(ipaddr,(char *)inet_ntoa(r_addr.sin_addr),20);
+#endif /* HAS_IPV6 */
 
 #ifdef CK_SECURITY
 
@@ -7223,6 +7428,44 @@ getlocalipaddrs( char * buf, int  bufsz, int index )
 getlocalipaddrs(buf,bufsz,index) char * buf; int bufsz; int index;
 #endif /* CK_ANSIC */
 {
+#if defined(HAS_IPV6)
+    char localhost[256];
+    struct addrinfo hints, *res, *res0;
+    int error, i;
+
+    debug(F100,"getlocalipaddrs","",0);
+    if (gethostname(localhost, sizeof(localhost)) < 0) {
+	debug(F110,"getlocalipaddrs gethostname failed", localhost, errno);
+	return -1;
+    }
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = PF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    error = getaddrinfo(localhost, NULL, &hints, &res0);
+    if (error) {
+        debug(F110,"getlocalipaddrs getaddrinfo failed", localhost, error);
+	return -1;
+    }
+    for (i = 0, res = res0; res; res = res->ai_next) {
+	if (res->ai_family != AF_INET && res->ai_family != AF_INET6)
+	    continue;
+	if (i == index) {
+	    if (res->ai_family == AF_INET) {
+		inet_ntop(AF_INET, &(((struct sockaddr_in *)res->ai_addr)->sin_addr),
+			  buf, bufsz);
+	    } else {
+		inet_ntop(AF_INET6, &(((struct sockaddr_in6 *)res->ai_addr)->sin6_addr),
+			  buf, bufsz);
+	    }
+	    debug(F110,"getlocalipaddrs setting buf to",buf,0);
+	    freeaddrinfo(res0);
+	    return 0;
+	}
+	i++;
+    }
+    freeaddrinfo(res0);
+    return -1;
+#else
 #ifndef datageneral
     char localhost[256];
     struct hostent * host=NULL;
@@ -7307,6 +7550,7 @@ getlocalipaddrs(buf,bufsz,index) char * buf; int bufsz; int index;
     }
 #endif /* datageneral */
     return(-1);
+#endif /* HAS_IPV6 */
 }
 
 #ifdef RLOGCODE                 /* TCP/IP RLOGIN protocol support code */

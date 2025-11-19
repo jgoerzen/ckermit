@@ -6173,6 +6173,24 @@ k5_auth_is(how,data,cnt) int how; unsigned char *data; int cnt;
             auth_finished(AUTH_REJECT);
             return AUTH_FAILURE;
         }
+#ifdef HAS_IPV6
+	{
+	    struct addrinfo hints, *res;
+	    int error;
+
+	    memset(&hints, 0, sizeof(hints));
+	    hints.ai_family = PF_UNSPEC;
+	    hints.ai_socktype = SOCK_STREAM;
+	    hints.ai_flags = AI_CANONNAME;
+	    error = getaddrinfo(localname, NULL, &hints, &res);
+	    if (error) {
+		auth_finished(AUTH_REJECT);
+		return AUTH_FAILURE;
+	    }
+	    ckstrncpy(localname, res->ai_canonname, sizeof(localname) -1);
+	    freeaddrinfo(res);
+	}
+#else
         if (!(hp = gethostbyname(localname))) {
             auth_finished(AUTH_REJECT);
             return AUTH_FAILURE;
@@ -6181,6 +6199,7 @@ k5_auth_is(how,data,cnt) int how; unsigned char *data; int cnt;
         hp = ck_copyhostent(hp);
 #endif /* HADDRLIST */
         strncpy(localname, hp->h_name, sizeof(localname) - 1);
+#endif /* HAS_IPV6 */
         localname[sizeof(localname) - 1] = '\0';
 
         sprintf(service_name, "%s@%s", *service, localname);

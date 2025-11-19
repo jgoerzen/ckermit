@@ -126,6 +126,17 @@ KERBEROS defined without either KRB4 or KRB5
 
 #define IS_SSH()         (nettype == NET_SSH)
 
+#ifdef TCPSOCKET
+#if defined(AF_INET6) && defined(PF_INET6) && !defined(NO_IPV6)
+#define HAS_IPV6
+#endif /* AF_INET6 */
+
+#ifdef HAS_IPV6
+#include <arpa/inet.h>
+#include <netdb.h>
+#endif /* HAS_IPV6 */
+#endif /* TCPSOCKET */
+
 /* RLOGIN Modes */
 #define    RL_RAW     0                 /*  Do Not Process XON/XOFF */
 #define    RL_COOKED  1                 /*  Do Process XON/XOFF */
